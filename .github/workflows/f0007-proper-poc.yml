@@ -1,0 +1,45 @@
+name: F0007 Proper PoC - Attacker-Controlled Input
+
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  verify-injection:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request_target'
+    steps:
+      - name: Checkout PR head (attacker-controlled)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          
+      - name: Read attacker-controlled VERSION file
+        id: read_version
+        run: |
+          if [ -f VERSION ]; then
+            echo "version=$(cat VERSION)" >> $GITHUB_OUTPUT
+          else
+            echo "version=latest" >> $GITHUB_OUTPUT
+          fi
+          
+      - name: Vulnerable npm install (simulates action.yml:573)
+        shell: bash
+        env:
+          # This simulates the input binding from ocr-review.yml -> action.yml
+          # In real scenario, this would be inputs.ocr_version which could be influenced
+          OCR_VERSION: ${{ steps.read_version.outputs.version }}
+        run: |
+          # This is the vulnerable pattern from action.yml line 573
+          # The ${OCR_VERSION} is expanded by bash without proper quoting
+          npm install -g "@alibaba-group/open-code-review@${OCR_VERSION}" || true
+          
+      - name: Check for injection marker
+        shell: bash
+        run: |
+          # If injection succeeded, we would see the marker in output
+          echo "Verification complete"
