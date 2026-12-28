@@ -1,0 +1,42 @@
+name: F0007 Comment Trigger PoC
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  verify-injection:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'issue_comment' && github.event.issue.pull_request
+    steps:
+      - name: Checkout PR head (attacker-controlled)
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ github.event.issue.number }}/head
+          
+      - name: Read attacker-controlled VERSION file
+        id: read_version
+        run: |
+          if [ -f VERSION ]; then
+            VERSION_CONTENT=$(cat VERSION)
+            echo "version=$VERSION_CONTENT" >> $GITHUB_OUTPUT
+          else
+            echo "version=latest" >> $GITHUB_OUTPUT
+          fi
+          
+      - name: Vulnerable npm install (exact copy of action.yml:573)
+        shell: bash
+        env:
+          OCR_VERSION: ${{ steps.read_version.outputs.version }}
+        run: |
+          # Exact copy of the vulnerable pattern from action.yml line 573
+          npm install -g "@alibaba-group/open-code-review@${OCR_VERSION}" || true
+          
+      - name: Verification complete
+        shell: bash
+        run: |
+          echo "Verification step completed"
